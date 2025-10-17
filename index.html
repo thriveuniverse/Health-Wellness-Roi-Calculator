@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Health &amp; Wellness ROI Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              light: '#1d4ed8',
+              dark: '#93c5fd'
+            },
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      color-scheme: light dark;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    .card {
+      @apply bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 transition;
+    }
+  </style>
+</head>
+<body class="min-h-full bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+  <div class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold">Health &amp; Wellness ROI Calculator</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Model ROI, NPV, IRR, and payback across scenarios.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="flex items-center gap-2 text-sm font-medium" for="scenarioSelect">
+          Scenario
+          <select id="scenarioSelect" class="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-light dark:focus:ring-primary-dark">
+            <option value="Base">Base</option>
+            <option value="Conservative">Conservative</option>
+            <option value="Aggressive">Aggressive</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-2 text-sm font-medium" for="currencySelect">
+          Currency
+          <select id="currencySelect" class="rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-light dark:focus:ring-primary-dark">
+            <option value="€">€</option>
+            <option value="$">$</option>
+            <option value="£">£</option>
+            <option value="¥">¥</option>
+          </select>
+        </label>
+        <button id="themeToggle" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-medium" aria-pressed="false">
+          <span id="themeToggleLabel">🌙 Dark mode</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-1 xl:grid-cols-[320px_minmax(0,1fr)] gap-6">
+      <section class="space-y-4">
+        <div class="card space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">Input Overrides</h2>
+            <div class="flex gap-2">
+              <button id="resetButton" class="text-sm font-medium px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition">Reset to Base</button>
+              <button id="copyJsonButton" class="text-sm font-medium px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition">Copy Inputs (JSON)</button>
+            </div>
+          </div>
+          <form id="inputsForm" class="grid grid-cols-1 gap-4">
+            <!-- Inputs injected by script -->
+          </form>
+        </div>
+        <div class="card space-y-3">
+          <h2 class="text-lg font-semibold">Exports</h2>
+          <button id="downloadCsvButton" class="w-full text-sm font-medium px-3 py-2 rounded-lg bg-primary-light text-white hover:bg-blue-700 transition dark:bg-blue-500 dark:hover:bg-blue-400">Download Cashflows (CSV)</button>
+        </div>
+      </section>
+
+      <section class="space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4" id="metricsContainer">
+          <!-- Metrics cards -->
+        </div>
+        <div class="card space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">Cash Flow Projection</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">Monthly and cumulative cash flows over 24 months.</p>
+          </div>
+          <canvas id="cashflowChart" class="w-full h-72"></canvas>
+        </div>
+        <div class="card space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">Sensitivity Analysis</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">NPV over admin minutes saved vs. adoption rate.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <canvas id="heatmapCanvas" width="640" height="360" class="w-full max-w-full"></canvas>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center"><span class="w-4 h-3 rounded bg-red-500"></span> Low NPV</span>
+              <span class="inline-flex items-center"><span class="w-4 h-3 rounded bg-yellow-400"></span> Mid</span>
+              <span class="inline-flex items-center"><span class="w-4 h-3 rounded bg-green-500"></span> High</span>
+            </div>
+            <span>Hover for values</span>
+          </div>
+        </div>
+        <div class="card space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">Scenario Comparison</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">ROI and NPV across standard scenarios.</p>
+          </div>
+          <canvas id="scenarioChart" class="w-full h-72"></canvas>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    /* ROI_MODULE_START */
+    /**
+     * @file roi_wellness.ts
+     * @description Core logic for a Health & Wellness ROI calculator.
+     * This module provides a set of pure functions to calculate financial metrics
+     * based on a set of operational inputs. It is self-contained and has no UI dependencies.
+     */
+
+    // SECTION: Types and Interfaces
+
+    /**
+     * Defines the core inputs for the ROI calculation.
+     */
+    /**
+     * The input structure is described in documentation comments in lieu of TypeScript types for browser compatibility.
+     */
+
+    // SECTION: Default Values and Constants
+
+    const DEFAULT_INPUTS = {
+      currency: "€",
+      DISCOUNT_RATE_ANNUAL: 0.08,
+      AVG_APPT_PRICE: 70,
+      AVG_SESSIONS_PER_CLIENT: 6,
+      MONTHLY_NEW_CLIENTS: 45,
+      RETENTION_RATE: 0.65,
+      STAFF_HOURLY_COST: 28,
+      ADMIN_HOURS_SAVED_PER_APPT: 0.15, // hours
+      NO_SHOW_RATE_BASELINE: 0.17,
+      NO_SHOW_RATE_AFTER: 0.12,
+      BILLING_ERROR_RATE_BASELINE: 0.05,
+      BILLING_ERROR_RATE_AFTER: 0.02,
+      CAC_BASELINE: 35,
+      CONVERSION_RATE_SITE_TO_BOOK: 0.035,
+      CONVERSION_RATE_AFTER_UPGRADES: 0.055,
+      ONE_OFF_SETUP: 1500,
+      TRAINING_COST: 600,
+      MONTHLY_SOFTWARE_SUBS: 240,
+      PAYMENT_FEES_RATE: 0.025,
+      ADOPTION_RATE: 0.65,
+    };
+
+    const SCENARIO_MULTIPLIERS = {
+      Conservative: { clients: 0.90, admin: 0.80 },
+      Base: { clients: 1.00, admin: 1.00 },
+      Aggressive: { clients: 1.15, admin: 1.20 },
+    };
+
+    // SECTION: Core Calculation Logic (Internal Helpers)
+
+    /**
+     * Calculates all derived monthly and one-off values from the base inputs.
+     * This is the core engine, preventing recalculation in multiple places.
+     * @param inputs - The input parameters for the calculation.
+     * @returns An object with all key derived quantities.
+     */
+    function _calculateDerivedQuantities(inputs) {
+      // Derived operational metrics
+      const appts_per_month = inputs.MONTHLY_NEW_CLIENTS * inputs.AVG_SESSIONS_PER_CLIENT;
+      const completed_appts_after = appts_per_month * (1 - inputs.NO_SHOW_RATE_AFTER);
+      const revenue_after_monthly = completed_appts_after * inputs.AVG_APPT_PRICE;
+
+      // Time savings
+      const time_savings_hours_per_month = inputs.ADMIN_HOURS_SAVED_PER_APPT * completed_appts_after * inputs.ADOPTION_RATE;
+      const time_savings_value_per_month = time_savings_hours_per_month * inputs.STAFF_HOURLY_COST;
+
+      // No-show reduction benefits
+      const completed_appts_baseline = appts_per_month * (1 - inputs.NO_SHOW_RATE_BASELINE);
+      const incremental_completed_appts = completed_appts_after - completed_appts_baseline;
+      const no_show_regained_revenue_per_month = incremental_completed_appts * inputs.AVG_APPT_PRICE;
+      
+      // Billing error reduction benefits
+      const billing_error_savings_per_month = (inputs.BILLING_ERROR_RATE_BASELINE - inputs.BILLING_ERROR_RATE_AFTER) * revenue_after_monthly;
+
+      // Aggregate benefits and costs
+      const gross_benefits_monthly = time_savings_value_per_month + no_show_regained_revenue_per_month + billing_error_savings_per_month;
+      
+      const payment_fees_monthly = inputs.PAYMENT_FEES_RATE * revenue_after_monthly;
+      const opex_monthly = inputs.MONTHLY_SOFTWARE_SUBS + payment_fees_monthly;
+      
+      const net_cash_flow_monthly = gross_benefits_monthly - opex_monthly;
+      const capex_t0 = inputs.ONE_OFF_SETUP + inputs.TRAINING_COST;
+
+      return { capex_t0, net_cash_flow_monthly, gross_benefits_monthly, opex_monthly };
+    }
+
+    /**
+     * Calculates the Net Present Value (NPV) for a series of cash flows.
+     * @param cashflows - An array of cash flows, with CF[0] being the initial investment.
+     * @param monthly_discount_rate - The monthly rate to discount future cash flows.
+     * @returns The calculated NPV.
+     * @internal
+     */
+    function _calculateNPV(cashflows, monthly_discount_rate) {
+      if (monthly_discount_rate <= -1) return NaN; // Avoid division by zero or negative denominator
+      return cashflows.reduce((acc, cf, m) => {
+        return acc + cf / Math.pow(1 + monthly_discount_rate, m);
+      }, 0);
+    }
+
+    /**
+     * Calculates the Internal Rate of Return (IRR) using the bisection method.
+     * @param cashflows - An array of cash flows.
+     * @param max_iterations - The maximum number of iterations to perform.
+     * @param tolerance - The desired precision for the result.
+     * @returns The monthly IRR, or null if no valid IRR is found.
+     * @internal
+     */
+    function _calculateIRR(cashflows, max_iterations = 100, tolerance = 1e-6) {
+      if (cashflows.length === 0 || cashflows[0] >= 0) {
+        return null; // Requires an initial investment
+      }
+
+      let low_rate = -0.99; // -99%
+      let high_rate = 5.0; // 500%
+      
+      const npvAtLow = _calculateNPV(cashflows, low_rate);
+      const npvAtHigh = _calculateNPV(cashflows, high_rate);
+
+      // If both are same sign, a single root is unlikely in this range
+      if (npvAtLow * npvAtHigh > 0) {
+        return null;
+      }
+      
+      for (let i = 0; i < max_iterations; i++) {
+        const mid_rate = (low_rate + high_rate) / 2;
+        const npv_at_mid = _calculateNPV(cashflows, mid_rate);
+
+        if (Math.abs(npv_at_mid) < tolerance) {
+          return mid_rate;
+        }
+
+        if (npvAtLow * npv_at_mid < 0) {
+          high_rate = mid_rate;
+        } else {
+          low_rate = mid_rate;
+        }
+      }
+      
+      return null; // Failed to converge
+    }
+
+    // SECTION: Exported API Functions
+
+    /**
+     * Applies a scenario's multipliers to a base set of inputs.
+     * @param baseInputs - The base input object.
+     * @param scenario - The name of the scenario to apply.
+     * @returns A new input object with the scenario adjustments.
+     */
+    export function applyScenario(baseInputs, scenario) {
+      const multipliers = SCENARIO_MULTIPLIERS[scenario];
+      const newInputs = { ...baseInputs };
+
+      newInputs.MONTHLY_NEW_CLIENTS *= multipliers.clients;
+      newInputs.ADMIN_HOURS_SAVED_PER_APPT *= multipliers.admin;
+
+      return newInputs;
+    }
+
+    /**
+     * Builds the monthly and cumulative cash flow series.
+     * @param inputs - The input parameters for the calculation.
+     * @param horizonMonths - The number of months to project (default: 24).
+     * @returns An object containing the monthly and cumulative cash flow arrays.
+     */
+    export function buildCashflows(inputs, horizonMonths = 24) {
+      const { capex_t0, net_cash_flow_monthly } = _calculateDerivedQuantities(inputs);
+      
+      const monthly = [-capex_t0];
+      const cumulative = [-capex_t0];
+
+      for (let m = 1; m <= horizonMonths; m++) {
+        monthly.push(net_cash_flow_monthly);
+        cumulative.push(cumulative[m - 1] + net_cash_flow_monthly);
+      }
+
+      return { monthly, cumulative };
+    }
+
+    /**
+     * Computes the primary financial metrics (ROI, NPV, IRR, Payback).
+     * @param inputs - The input parameters for the calculation.
+     * @returns An object containing the key financial metrics.
+     */
+    export function computeMetrics(inputs) {
+      const { gross_benefits_monthly, capex_t0, opex_monthly } = _calculateDerivedQuantities(inputs);
+
+      // 12-Month ROI
+      const total_benefits_12 = 12 * gross_benefits_monthly;
+      const total_costs_12 = capex_t0 + (12 * opex_monthly);
+      const net_profit_12 = total_benefits_12 - total_costs_12;
+      const ROI_12 = total_costs_12 !== 0 ? (net_profit_12 / total_costs_12) * 100 : Infinity;
+
+      // NPV and IRR over 24 months
+      const { monthly: cashflows_24, cumulative: cumulative_cf_24 } = buildCashflows(inputs, 24);
+      const monthly_discount_rate = Math.pow(1 + inputs.DISCOUNT_RATE_ANNUAL, 1 / 12) - 1;
+      const NPV_24 = _calculateNPV(cashflows_24, monthly_discount_rate);
+
+      const monthly_irr = _calculateIRR(cashflows_24);
+      const IRR_annual = monthly_irr !== null ? Math.pow(1 + monthly_irr, 12) - 1 : null;
+
+      // Payback Period
+      const paybackIndex = cumulative_cf_24.findIndex(cf => cf >= 0);
+      let PaybackMonths = "Never";
+      if (paybackIndex > 0) {
+        // Simple payback month, not interpolated
+        PaybackMonths = paybackIndex;
+      }
+
+      return {
+        ROI_12,
+        NPV_24,
+        IRR_annual,
+        PaybackMonths,
+      };
+    }
+
+    /**
+     * Generates a sensitivity analysis grid for NPV based on administrative time saved and adoption rate.
+     * @param inputs - The base input parameters.
+     * @param minutesList - Optional array of admin minutes saved per appointment to test.
+     * @param adoptionList - Optional array of adoption rates (0-1) to test.
+     * @returns An object containing the axes and the matrix of NPV results.
+     */
+    export function computeSensitivity(
+      inputs,
+      minutesList = [3, 4, 5, 6, 7, 8, 10],
+      adoptionList = [0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90]
+    ) {
+      const matrixNPV = [];
+
+      for (const adoptionRate of adoptionList) {
+        const row = [];
+        for (const minutes of minutesList) {
+          const tempInputs = {
+            ...inputs,
+            ADMIN_HOURS_SAVED_PER_APPT: minutes / 60, // Convert minutes to hours
+            ADOPTION_RATE: adoptionRate,
+          };
+          const metrics = computeMetrics(tempInputs);
+          row.push(metrics.NPV_24);
+        }
+        matrixNPV.push(row);
+      }
+
+      return { xMinutes: minutesList, yAdoption: adoptionList, matrixNPV };
+    }
+
+    /**
+     * Computes and compares key metrics across all three standard scenarios.
+     * @param baseInputs - The base input parameters before scenario adjustments.
+     * @returns An array of metric results, one for each scenario.
+     */
+    export function compareScenarios(baseInputs) {
+      const scenarios = ["Conservative", "Base", "Aggressive"];
+      return scenarios.map(scenario => {
+        const scenarioInputs = applyScenario(baseInputs, scenario);
+        const metrics = computeMetrics(scenarioInputs);
+        return {
+          scenario,
+          ...metrics,
+        };
+      });
+    }
+
+
+    // SECTION: Demo and Unit Tests
+
+    /**
+     * Runs a demonstration of the module's capabilities and includes simple unit tests.
+     * This function can be executed with ts-node or a similar runner.
+     * @returns A summary object of the demo results.
+     */
+    export function demo() {
+      console.log("--- Running ROI Wellness Calculator Demo ---");
+
+      // Test 1: Base case metrics
+      const baseMetrics = computeMetrics(DEFAULT_INPUTS);
+      console.log("\n1. Base Case Metrics:", JSON.stringify(baseMetrics, null, 2));
+      console.assert(typeof baseMetrics.ROI_12 === 'number' && isFinite(baseMetrics.ROI_12), "Test 1.1 Failed: ROI_12 is invalid.");
+      console.assert(typeof baseMetrics.NPV_24 === 'number' && isFinite(baseMetrics.NPV_24), "Test 1.2 Failed: NPV_24 is invalid.");
+      console.assert(baseMetrics.PaybackMonths !== "Never", "Test 1.3 Failed: Payback should occur in base case.");
+
+      // Test 2: Scenario comparison
+      const scenarioComparison = compareScenarios(DEFAULT_INPUTS);
+      console.log("\n2. Scenario Comparison:", JSON.stringify(scenarioComparison, null, 2));
+      console.assert(scenarioComparison.length === 3, "Test 2.1 Failed: Should have 3 scenarios.");
+      console.assert(
+        scenarioComparison[0].NPV_24 < scenarioComparison[1].NPV_24 &&
+        scenarioComparison[1].NPV_24 < scenarioComparison[2].NPV_24,
+        "Test 2.2 Failed: NPV should be ordered Conservative < Base < Aggressive."
+      );
+
+      // Test 3: Sensitivity Analysis
+      const sensitivityGrid = computeSensitivity(DEFAULT_INPUTS);
+      console.log("\n3. Sensitivity Grid (Sample from matrix):");
+      console.log(`   - Dimensions: ${sensitivityGrid.yAdoption.length}x${sensitivityGrid.xMinutes.length}`);
+      console.log(`   - Top-left NPV: ${sensitivityGrid.matrixNPV[0][0].toFixed(2)}`);
+      console.log(`   - Bottom-right NPV: ${sensitivityGrid.matrixNPV[sensitivityGrid.matrixNPV.length-1][sensitivityGrid.matrixNPV[0].length-1].toFixed(2)}`);
+      console.assert(sensitivityGrid.matrixNPV.length === sensitivityGrid.yAdoption.length, "Test 3.1 Failed: Matrix row count mismatch.");
+      console.assert(sensitivityGrid.matrixNPV[0].length === sensitivityGrid.xMinutes.length, "Test 3.2 Failed: Matrix column count mismatch.");
+      
+      // Test 4: Edge case - No profit scenario (should yield no IRR and never pay back)
+      const lossMakingInputs = { ...DEFAULT_INPUTS, AVG_APPT_PRICE: 1, ADMIN_HOURS_SAVED_PER_APPT: 0 };
+      const lossMetrics = computeMetrics(lossMakingInputs);
+      console.log("\n4. Loss-Making Scenario Metrics:", JSON.stringify(lossMetrics, null, 2));
+      console.assert(lossMetrics.IRR_annual === null, "Test 4.1 Failed: IRR should be null for loss-making case.");
+      console.assert(lossMetrics.PaybackMonths === "Never", "Test 4.2 Failed: Payback should be 'Never' for loss-making case.");
+
+      console.log("\n--- Demo Finished ---");
+      
+      return {
+          baseMetrics,
+          scenarioComparison,
+          sensitivityGrid,
+          lossMetrics
+      };
+    }
+
+    // To run the demo directly (e.g., using `ts-node roi_wellness.ts`),
+    // uncomment the following line:
+    // demo();
+    /* ROI_MODULE_END */
+
+    const api = { applyScenario, buildCashflows, computeMetrics, computeSensitivity, compareScenarios };
+
+    const rateFields = new Set([
+      'DISCOUNT_RATE_ANNUAL',
+      'RETENTION_RATE',
+      'NO_SHOW_RATE_BASELINE',
+      'NO_SHOW_RATE_AFTER',
+      'BILLING_ERROR_RATE_BASELINE',
+      'BILLING_ERROR_RATE_AFTER',
+      'PAYMENT_FEES_RATE',
+      'ADOPTION_RATE'
+    ]);
+
+    const minuteField = 'ADMIN_HOURS_SAVED_PER_APPT';
+
+    const currencySelect = document.getElementById('currencySelect');
+    const scenarioSelect = document.getElementById('scenarioSelect');
+    const themeToggle = document.getElementById('themeToggle');
+    const themeLabel = document.getElementById('themeToggleLabel');
+    const inputsForm = document.getElementById('inputsForm');
+    const metricsContainer = document.getElementById('metricsContainer');
+    const resetButton = document.getElementById('resetButton');
+    const copyJsonButton = document.getElementById('copyJsonButton');
+    const downloadCsvButton = document.getElementById('downloadCsvButton');
+    const cashflowCanvas = document.getElementById('cashflowChart');
+    const scenarioCanvas = document.getElementById('scenarioChart');
+    const heatmapCanvas = document.getElementById('heatmapCanvas');
+
+    const displayFields = [
+      { key: 'AVG_APPT_PRICE', label: 'Average Appointment Price', prefix: true, step: '0.01', min: '0' },
+      { key: 'AVG_SESSIONS_PER_CLIENT', label: 'Average Sessions per Client', step: '0.1', min: '0' },
+      { key: 'MONTHLY_NEW_CLIENTS', label: 'Monthly New Clients', step: '1', min: '0' },
+      { key: 'RETENTION_RATE', label: 'Retention Rate', isRate: true, step: '0.01', min: '0', max: '1' },
+      { key: 'STAFF_HOURLY_COST', label: 'Staff Hourly Cost', prefix: true, step: '0.01', min: '0' },
+      { key: 'ADMIN_HOURS_SAVED_PER_APPT', label: 'Admin Time Saved per Appointment (minutes)', step: '1', min: '0' },
+      { key: 'NO_SHOW_RATE_BASELINE', label: 'No-show Rate Baseline', isRate: true, step: '0.01', min: '0', max: '1' },
+      { key: 'NO_SHOW_RATE_AFTER', label: 'No-show Rate After', isRate: true, step: '0.01', min: '0', max: '1' },
+      { key: 'BILLING_ERROR_RATE_BASELINE', label: 'Billing Error Rate Baseline', isRate: true, step: '0.01', min: '0', max: '1' },
+      { key: 'BILLING_ERROR_RATE_AFTER', label: 'Billing Error Rate After', isRate: true, step: '0.01', min: '0', max: '1' },
+      { key: 'ONE_OFF_SETUP', label: 'One-off Setup Cost', prefix: true, step: '1', min: '0' },
+      { key: 'TRAINING_COST', label: 'Training Cost', prefix: true, step: '1', min: '0' },
+      { key: 'MONTHLY_SOFTWARE_SUBS', label: 'Monthly Software Subscription', prefix: true, step: '1', min: '0' },
+      { key: 'PAYMENT_FEES_RATE', label: 'Payment Fees Rate', isRate: true, step: '0.001', min: '0', max: '1' },
+      { key: 'DISCOUNT_RATE_ANNUAL', label: 'Annual Discount Rate', isRate: true, step: '0.001', min: '0', max: '1' },
+      { key: 'ADOPTION_RATE', label: 'Adoption Rate', isRate: true, step: '0.01', min: '0', max: '1' },
+    ];
+
+    const metricsList = [
+      { key: 'ROI_12', label: 'ROI (12 months)' },
+      { key: 'NPV_24', label: 'NPV (24 months)' },
+      { key: 'IRR_annual', label: 'IRR (annualized)' },
+      { key: 'PaybackMonths', label: 'Payback' },
+    ];
+
+    let baseInputs = JSON.parse(JSON.stringify(DEFAULT_INPUTS));
+    let currentScenario = 'Base';
+    let debouncedTimeout = null;
+
+    const cashflowChart = new Chart(cashflowCanvas.getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'Monthly Cash Flow',
+            data: [],
+            borderColor: '#38bdf8',
+            backgroundColor: 'rgba(56, 189, 248, 0.2)',
+            tension: 0.3,
+            fill: true,
+            yAxisID: 'y',
+          },
+          {
+            label: 'Cumulative Cash Flow',
+            data: [],
+            borderColor: '#22c55e',
+            backgroundColor: 'rgba(34, 197, 94, 0.2)',
+            tension: 0.3,
+            yAxisID: 'y',
+          },
+          {
+            label: 'Break-even',
+            data: [],
+            borderColor: '#ef4444',
+            borderWidth: 0,
+            pointBackgroundColor: '#ef4444',
+            pointRadius: 5,
+            type: 'scatter',
+            showLine: false,
+            yAxisID: 'y',
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          y: {
+            title: { display: true, text: 'Cash Flow' },
+            ticks: {
+              callback: value => formatCurrency(Number(value))
+            },
+            grid: { color: 'rgba(148, 163, 184, 0.2)' }
+          },
+          x: {
+            title: { display: true, text: 'Month' },
+            grid: { color: 'rgba(148, 163, 184, 0.2)' }
+          }
+        },
+        plugins: {
+          legend: { labels: { usePointStyle: true } }
+        }
+      }
+    });
+
+    const scenarioChart = new Chart(scenarioCanvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'ROI (12 months, %)',
+            data: [],
+            backgroundColor: 'rgba(59, 130, 246, 0.7)',
+            yAxisID: 'y1'
+          },
+          {
+            label: 'NPV (24 months)',
+            data: [],
+            backgroundColor: 'rgba(34, 197, 94, 0.7)',
+            yAxisID: 'y2'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y1: {
+            position: 'left',
+            title: { display: true, text: 'ROI %' },
+            ticks: {
+              callback: value => `${Number(value).toFixed(0)}%`
+            }
+          },
+          y2: {
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: 'NPV' },
+            ticks: {
+              callback: value => formatCurrency(Number(value))
+            }
+          }
+        },
+        plugins: {
+          legend: { position: 'bottom' }
+        }
+      }
+    });
+
+    function minutesFromHours(hours) {
+      return Math.round(hours * 60);
+    }
+
+    function formatCurrency(value) {
+      const currencySymbol = currencySelect.value || baseInputs.currency || '€';
+      const formatter = new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency: 'EUR',
+        currencyDisplay: 'symbol',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+      });
+      const formatted = formatter.format(value).replace('€', currencySymbol);
+      return formatted;
+    }
+
+    function formatPercent(value) {
+      return `${value.toFixed(1)}%`;
+    }
+
+    function clampRate(value) {
+      if (Number.isNaN(value)) return 0;
+      return Math.min(1, Math.max(0, value));
+    }
+
+    function renderInputs() {
+      inputsForm.innerHTML = '';
+      displayFields.forEach(field => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'space-y-1';
+        const label = document.createElement('label');
+        label.className = 'flex justify-between text-sm font-medium';
+        label.htmlFor = `input-${field.key}`;
+        label.textContent = field.label;
+
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.id = `input-${field.key}`;
+        input.name = field.key;
+        input.step = field.step || '0.01';
+        if (field.min) input.min = field.min;
+        if (field.max) input.max = field.max;
+        input.className = 'w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-light dark:focus:ring-primary-dark';
+
+        let value = baseInputs[field.key];
+        if (field.key === minuteField) {
+          value = minutesFromHours(value);
+        }
+        input.value = value;
+
+        const helper = document.createElement('p');
+        helper.className = 'text-xs text-slate-500 dark:text-slate-400';
+        helper.id = `helper-${field.key}`;
+        helper.textContent = field.isRate ? 'Enter a value between 0 and 1.' : '';
+
+        input.addEventListener('input', () => handleInputChange(field.key, input, helper));
+
+        wrapper.appendChild(label);
+        wrapper.appendChild(input);
+        wrapper.appendChild(helper);
+        inputsForm.appendChild(wrapper);
+      });
+    }
+
+    function handleInputChange(key, input, helper) {
+      const rawValue = parseFloat(input.value);
+      if (Number.isNaN(rawValue)) {
+        helper.textContent = 'Please enter a number.';
+        return;
+      }
+      helper.textContent = rateFields.has(key) ? 'Enter a value between 0 and 1.' : '';
+
+      let value = rawValue;
+      if (rateFields.has(key)) {
+        value = clampRate(rawValue);
+        if (value !== rawValue) {
+          input.value = value.toString();
+          helper.textContent = 'Value was clamped to the 0-1 range.';
+        }
+      }
+
+      if (key === minuteField) {
+        baseInputs[key] = value / 60;
+      } else {
+        baseInputs[key] = value;
+      }
+
+      triggerUpdate();
+    }
+
+    function renderMetrics(metrics) {
+      metricsContainer.innerHTML = '';
+      metricsList.forEach(({ key, label }) => {
+        const card = document.createElement('div');
+        card.className = 'card flex flex-col gap-2';
+        const title = document.createElement('p');
+        title.className = 'text-sm text-slate-500 dark:text-slate-400';
+        title.textContent = label;
+        const valueEl = document.createElement('p');
+        valueEl.className = 'text-2xl font-semibold';
+        let valueText = '';
+        if (key === 'ROI_12') {
+          valueText = Number.isFinite(metrics[key]) ? formatPercent(metrics[key]) : 'N/A';
+        } else if (key === 'NPV_24') {
+          valueText = Number.isFinite(metrics[key]) ? formatCurrency(metrics[key]) : 'N/A';
+        } else if (key === 'IRR_annual') {
+          valueText = metrics[key] === null || !Number.isFinite(metrics[key]) ? 'Negative (no IRR)' : formatPercent(metrics[key] * 100);
+        } else if (key === 'PaybackMonths') {
+          valueText = metrics[key] === 'Never' ? 'Never' : `${metrics[key]} months`;
+        }
+        valueEl.textContent = valueText;
+        card.appendChild(title);
+        card.appendChild(valueEl);
+        metricsContainer.appendChild(card);
+      });
+    }
+
+    function updateCashflowChart(cashflows) {
+      const months = Array.from({ length: cashflows.monthly.length }, (_, i) => i);
+      cashflowChart.data.labels = months;
+      cashflowChart.data.datasets[0].data = cashflows.monthly;
+      cashflowChart.data.datasets[1].data = cashflows.cumulative;
+
+      const breakEvenIndex = cashflows.cumulative.findIndex(v => v >= 0);
+      if (breakEvenIndex > 0) {
+        cashflowChart.data.datasets[2].data = [{ x: breakEvenIndex, y: cashflows.cumulative[breakEvenIndex] }];
+      } else {
+        cashflowChart.data.datasets[2].data = [];
+      }
+      cashflowChart.update();
+    }
+
+    function updateScenarioChart() {
+      const comparisons = api.compareScenarios({ ...baseInputs });
+      scenarioChart.data.labels = comparisons.map(c => c.scenario);
+      scenarioChart.data.datasets[0].data = comparisons.map(c => c.ROI_12);
+      scenarioChart.data.datasets[1].data = comparisons.map(c => c.NPV_24);
+      scenarioChart.update();
+    }
+
+    function drawHeatmap(sensitivity) {
+      const dpr = window.devicePixelRatio || 1;
+      const displayWidth = heatmapCanvas.clientWidth || heatmapCanvas.width;
+      const displayHeight = heatmapCanvas.clientHeight || heatmapCanvas.height;
+      if (heatmapCanvas.width !== displayWidth * dpr || heatmapCanvas.height !== displayHeight * dpr) {
+        heatmapCanvas.width = displayWidth * dpr;
+        heatmapCanvas.height = displayHeight * dpr;
+      }
+      const ctx = heatmapCanvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const width = displayWidth;
+      const height = displayHeight;
+      ctx.clearRect(0, 0, width, height);
+      heatmapCanvas.title = '';
+
+      const padding = 40;
+      const cols = sensitivity.xMinutes.length;
+      const rows = sensitivity.yAdoption.length;
+      const cellWidth = (width - padding * 2) / cols;
+      const cellHeight = (height - padding * 2) / rows;
+
+      const allValues = sensitivity.matrixNPV.flat();
+      const minValue = Math.min(...allValues);
+      const maxValue = Math.max(...allValues);
+
+      function interpolateColor(value) {
+        const ratio = maxValue === minValue ? 0.5 : (value - minValue) / (maxValue - minValue);
+        const r = Math.round(255 * (1 - ratio));
+        const g = Math.round(255 * ratio);
+        const b = Math.round(64 * (1 - ratio));
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const value = sensitivity.matrixNPV[row][col];
+          const x = padding + col * cellWidth;
+          const y = padding + row * cellHeight;
+          ctx.fillStyle = interpolateColor(value);
+          ctx.fillRect(x, y, cellWidth, cellHeight);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.1)';
+          ctx.strokeRect(x, y, cellWidth, cellHeight);
+        }
+      }
+
+      // Axes labels
+      ctx.fillStyle = getComputedStyle(document.body).color;
+      for (let col = 0; col < cols; col++) {
+        const x = padding + col * cellWidth + cellWidth / 2;
+        ctx.fillText(`${sensitivity.xMinutes[col]} min`, x, height - padding / 2);
+      }
+      for (let row = 0; row < rows; row++) {
+        const y = padding + row * cellHeight + cellHeight / 2;
+        ctx.save();
+        ctx.translate(padding / 2, y);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(`${Math.round(sensitivity.yAdoption[row] * 100)}%`, 0, 0);
+        ctx.restore();
+      }
+
+      // Title labels
+      ctx.save();
+      ctx.font = '14px sans-serif';
+      ctx.fillText('Admin Minutes Saved per Appointment', width / 2, padding / 2);
+      ctx.translate(padding / 2, height / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('Adoption Rate', 0, 0);
+      ctx.restore();
+
+      heatmapCanvas.onmousemove = event => {
+        const rect = heatmapCanvas.getBoundingClientRect();
+        const x = event.clientX - rect.left - padding;
+        const y = event.clientY - rect.top - padding;
+        if (x < 0 || y < 0 || x > cols * cellWidth || y > rows * cellHeight) {
+          heatmapCanvas.title = '';
+          return;
+        }
+        const col = Math.floor(x / cellWidth);
+        const row = Math.floor(y / cellHeight);
+        const value = sensitivity.matrixNPV[row][col];
+        const adoption = sensitivity.yAdoption[row];
+        const minutes = sensitivity.xMinutes[col];
+        heatmapCanvas.title = `${minutes} min | ${Math.round(adoption * 100)}% adoption → ${formatCurrency(value)}`;
+      };
+      ctx.restore();
+    }
+
+    function updateAll() {
+      const scenarioInputs = api.applyScenario({ ...baseInputs }, currentScenario);
+      scenarioInputs.currency = currencySelect.value;
+      const metrics = api.computeMetrics(scenarioInputs);
+      renderMetrics(metrics);
+      updateCashflowChart(api.buildCashflows(scenarioInputs));
+      drawHeatmap(api.computeSensitivity({ ...baseInputs, currency: currencySelect.value }));
+      updateScenarioChart();
+    }
+
+    function triggerUpdate() {
+      if (debouncedTimeout) window.clearTimeout(debouncedTimeout);
+      debouncedTimeout = window.setTimeout(updateAll, 150);
+    }
+
+    function resetInputs() {
+      baseInputs = JSON.parse(JSON.stringify(DEFAULT_INPUTS));
+      baseInputs.currency = currencySelect.value || baseInputs.currency;
+      renderInputs();
+      triggerUpdate();
+    }
+
+    function copyInputsToClipboard() {
+      const inputsForCopy = { ...baseInputs, ADMIN_HOURS_SAVED_PER_APPT: minutesFromHours(baseInputs.ADMIN_HOURS_SAVED_PER_APPT) };
+      const text = JSON.stringify(inputsForCopy, null, 2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          copyJsonButton.textContent = 'Copied!';
+          setTimeout(() => (copyJsonButton.textContent = 'Copy Inputs (JSON)'), 1500);
+        });
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          copyJsonButton.textContent = 'Copied!';
+          setTimeout(() => (copyJsonButton.textContent = 'Copy Inputs (JSON)'), 1500);
+        } finally {
+          document.body.removeChild(textarea);
+        }
+      }
+    }
+
+    function downloadCsv() {
+      const scenarioInputs = api.applyScenario({ ...baseInputs }, currentScenario);
+      const cashflows = api.buildCashflows(scenarioInputs);
+      const rows = ['Month,Monthly Cash Flow,Cumulative Cash Flow'];
+      cashflows.monthly.forEach((value, index) => {
+        const monthly = value;
+        const cumulative = cashflows.cumulative[index];
+        rows.push(`${index},${monthly.toFixed(2)},${cumulative.toFixed(2)}`);
+      });
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'cashflows.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      themeToggle.setAttribute('aria-pressed', String(isDark));
+      themeLabel.textContent = isDark ? '☀️ Light mode' : '🌙 Dark mode';
+    }
+
+    scenarioSelect.addEventListener('change', () => {
+      currentScenario = scenarioSelect.value;
+      triggerUpdate();
+    });
+    currencySelect.addEventListener('change', () => {
+      baseInputs.currency = currencySelect.value;
+      triggerUpdate();
+    });
+    resetButton.addEventListener('click', event => {
+      event.preventDefault();
+      resetInputs();
+    });
+    copyJsonButton.addEventListener('click', event => {
+      event.preventDefault();
+      copyInputsToClipboard();
+    });
+    downloadCsvButton.addEventListener('click', event => {
+      event.preventDefault();
+      downloadCsv();
+    });
+    themeToggle.addEventListener('click', event => {
+      event.preventDefault();
+      toggleTheme();
+    });
+
+    window.addEventListener('resize', () => {
+      triggerUpdate();
+    });
+
+    renderInputs();
+    currencySelect.value = baseInputs.currency || '€';
+    themeToggle.setAttribute('aria-pressed', 'false');
+    triggerUpdate();
+  </script>
+</body>
+</html>
